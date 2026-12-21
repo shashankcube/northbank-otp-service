@@ -67,6 +67,22 @@ test('standby reports a deferred handoff on the rural carrier', async () => {
   assert.equal(events[1].provider_state, 'deferred');
 });
 
+test('deferred standby handoffs are accepted after primary admission refusal', async () => {
+  for (const to of ['+12025550123', '+447700900123', '+910000000001']) {
+    const { receipt, events } = await observe({ to, carrier: 'rural' }, 'outage');
+    assert.deepEqual(events.map(e => [e.provider, e.provider_status, e.provider_state, e.result]), [
+      ['primary', 503, null, 'unavailable'],
+      ['standby', 200, 'deferred', 'accepted'],
+    ]);
+    assert.equal(events[1].level, 'info');
+    assert.equal(events[1].error, null);
+    assert.equal(receipt.result, 'accepted');
+    assert.equal(receipt.provider, 'standby');
+    assert.equal(receipt.error, undefined);
+    assert.equal(receipt.duration_ms, events[0].duration_ms + events[1].duration_ms);
+  }
+});
+
 test('receipt codes are normalized without exposing provider diagnostics', () => {
   assert.equal(providerState('primary', { body: { message: { state: ' QUEUED ' } } }), 'queued');
   assert.equal(providerState('standby', { body: { status: 'Accepted' } }), 'accepted');
