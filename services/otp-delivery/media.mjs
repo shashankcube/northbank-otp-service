@@ -22,6 +22,6 @@ export function validateMedia(value) {
   }
 
   const charset = media.params.get('charset') ?? 'utf-8';
-  if (charset !== 'utf-8') return 'unsupported_charset';
+  if (charset.toLowerCase() !== 'utf-8') return 'unsupported_charset';
   return null;
 }

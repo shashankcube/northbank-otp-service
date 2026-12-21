@@ -110,11 +110,30 @@ test('version one of the vendor type shares the JSON idempotency space', async t
   assert.equal(events.length, 1);
 });
 
+test('UTF-8 charset labels are case-insensitive for both JSON media types', async t => {
+  const { send, events } = await start(t);
+  const types = [
+    'application/json; charset=UTF-8',
+    'application/json; charset="Utf-8"',
+    'application/vnd.northbank.otp+json; version=1; charset=UTF-8',
+    'application/vnd.northbank.otp+json; version="1"; charset="Utf-8"',
+  ];
+  for (const [index, type] of types.entries()) {
+    const key = `charset-${index}`;
+    const first = await send(key, payload, type);
+    assert.equal(first.status, 202, type);
+    assert.deepEqual(await send(key), first);
+    assert.equal(events.length, index + 1);
+  }
+});
+
 test('unsupported client formats are rejected before reserving a request key', async t => {
   const { send, events } = await start(t);
   const attempts = new Map([
     ['application/vnd.northbank.otp+json; version=2', 'unsupported_media_version'],
     ['application/json; charset=utf-16', 'unsupported_charset'],
+    ['application/json; charset="UTF-16"', 'unsupported_charset'],
+    ['application/vnd.northbank.otp+json; version=1; charset=UTF-16', 'unsupported_charset'],
     ['not-a-type', 'invalid_content_type'],
     ['application/problem+json', 'json_required'],
   ]);
