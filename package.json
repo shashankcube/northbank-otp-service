@@ -1,0 +1,13 @@
+{
+  "name": "northbank-otp-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20.11" },
+  "scripts": {
+    "start": "node services/otp-delivery/server.mjs",
+    "test": "node --test",
+    "sample": "node scripts/capture.mjs",
+    "diagnose": "node scripts/diagnose.mjs"
+  }
+}
