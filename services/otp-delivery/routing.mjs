@@ -5,7 +5,12 @@ const senders = {
   IN: { primary: 'NBANKS', standby: 'NBTOTP' },
 };
 
-const deadlines = { primary: 1500, standby: 900 };
+// Regional gateway budgets in milliseconds, ordered by dispatch preference.
+const budgets = {
+  US: [1500, 900],
+  GB: [900, 1500],
+  IN: [1500, 900],
+};
 
 export function marketFor(number) {
   if (typeof number === 'string') {
@@ -16,9 +21,9 @@ export function marketFor(number) {
 }
 
 export function routesFor(market) {
-  return ['primary', 'standby'].map(provider => ({
+  return ['primary', 'standby'].map((provider, index) => ({
     provider,
     sender: senders[market][provider],
-    timeoutMs: deadlines[provider],
+    timeoutMs: budgets[market][index],
   }));
 }
