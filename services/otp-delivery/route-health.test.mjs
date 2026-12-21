@@ -9,10 +9,10 @@ function traffic() {
   return {
     events,
     advance(ms) { time += ms; },
-    send(scenario = 'normal', carrier = 'metro') {
+    send(scenario = 'normal', carrier = 'metro', to = '+12025550123') {
       const traceId = randomBytes(16).toString('hex');
       return deliver({
-        to: '+12025550123', code: '010203', reference: traceId, traceId, carrier,
+        to, code: '010203', reference: traceId, traceId, carrier,
       }, { scenario, now: () => time, onEvent: event => events.push(event) });
     },
   };
@@ -40,6 +40,37 @@ test('three exhausted routes suspend submissions for thirty seconds', async () =
   assert.equal((await send('normal', 'rural')).result, 'accepted');
   advance(1);
   assert.equal((await send()).result, 'accepted');
+});
+
+test('an open route does not suspend the same carrier in other markets', async () => {
+  const { send, advance, events } = traffic();
+  await trip(send);
+  for (const [to, country, sender] of [
+    ['+447700900123', 'GB', 'NorthbankGB'],
+    ['+910000000001', 'IN', 'NBANKS'],
+  ]) {
+    assert.equal((await send('normal', 'metro', to)).result, 'accepted');
+    assert.equal(events.at(-1).country, country);
+    assert.equal(events.at(-1).sender_id, sender);
+    assert.equal(events.at(-1).provider_status, 202);
+  }
+  assert.equal((await send('normal', 'rural')).result, 'accepted');
+  assert.equal((await send()).error, 'circuit_open');
+  advance(30_000);
+  assert.equal((await send()).result, 'accepted');
+});
+
+test('another market cannot clear a route failure streak', async () => {
+  const { send, advance } = traffic();
+  const gb = '+447700900123';
+  assert.equal((await send('unavailable', 'metro', gb)).error, 'admission_unavailable');
+  assert.equal((await send('unavailable', 'metro', gb)).error, 'admission_unavailable');
+  assert.equal((await send()).result, 'accepted');
+  assert.equal((await send('unavailable', 'metro', gb)).error, 'admission_unavailable');
+  assert.equal((await send('normal', 'metro', gb)).error, 'circuit_open');
+  assert.equal((await send()).result, 'accepted');
+  advance(30_000);
+  assert.equal((await send('normal', 'metro', gb)).result, 'accepted');
 });
 
 test('standby acceptance interrupts the failure streak', async () => {

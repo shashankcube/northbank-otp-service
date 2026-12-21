@@ -52,7 +52,8 @@ export async function deliver(input, { scenario = 'normal', onEvent = () => {}, 
     });
   }
 
-  const record = reserveRoute(input.carrier, now);
+  // Sender registrations and delivery health are independent per market and carrier.
+  const record = reserveRoute(`${country}/${input.carrier}`, now);
   if (!record) {
     report(routes[0], { elapsed: 0, status: null, error: 'circuit_open' }, 'unavailable');
     return { result: 'unavailable', provider: 'primary', duration_ms: 0, error: 'circuit_open' };
