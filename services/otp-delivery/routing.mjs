@@ -2,7 +2,7 @@
 const senders = {
   US: { defaultSender: '74236', overrides: { standby: '74237' } },
   GB: { defaultSender: 'NorthbankGB', overrides: { standby: 'NBankUK' } },
-  IN: { defaultSender: 'NBANKS', overrides: {} },
+  IN: { defaultSender: 'NBANKS', overrides: { standby: 'NBTOTP' } },
 };
 
 const deadlines = { primary: 1500, standby: 900 };
