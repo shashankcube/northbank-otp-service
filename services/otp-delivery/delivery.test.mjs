@@ -100,3 +100,16 @@ test('invalid requests fail before any provider is contacted', async () => {
   }
   assert.equal(attempts, 0);
 });
+
+for (const [market, to, expected] of [
+  ['GB', '+447700900123', 'NBankUK'],
+  ['US', '+12025550123', '74237'],
+  ['IN', '+910000000001', 'NBTOTP'],
+]) {
+  test(`${market} selects the standby originator on primary refusal`, async () => {
+    const { receipt, events } = await observe({ to }, 'outage');
+    assert.equal(receipt.result, 'accepted');
+    assert.equal(events[1].sender_id, expected);
+    assert.equal(events[1].provider, 'standby');
+  });
+}
