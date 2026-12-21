@@ -17,8 +17,10 @@ function validate({ code, reference, carrier, traceId }) {
   }
 }
 
-function classify({ status, error }, state) {
-  if ((status === 202 && state === 'queued') || (status === 200 && state === 'accepted')) {
+function classify({ status, error }, state, provider) {
+  // Deferred standby handoffs transfer custody, not handset delivery.
+  if ((status === 202 && state === 'queued')
+      || (status === 200 && (state === 'accepted' || (provider === 'standby' && state === 'deferred')))) {
     return { result: 'accepted' };
   }
   if (status >= 200 && status < 300) {
@@ -42,7 +44,7 @@ export async function deliver(input, { scenario = 'normal', onEvent = () => {} }
   for (const route of routes) {
     const reply = await submit(route, input, scenario);
     const state = providerState(route.provider, reply);
-    const { result, error } = classify(reply, state);
+    const { result, error } = classify(reply, state, route.provider);
     const retry = result === 'unavailable' && route.provider === 'primary';
     totalMs += reply.elapsed;
 
