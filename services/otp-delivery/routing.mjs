@@ -1,8 +1,8 @@
-// Each provider provisions sender identities separately for each market.
+// Market defaults are used unless a gateway has its own sender registration.
 const senders = {
-  US: { primary: '74236', standby: '74237' },
-  GB: { primary: 'NorthbankGB', standby: 'NBankUK' },
-  IN: { primary: 'NBANKS', standby: 'NBTOTP' },
+  US: { defaultSender: '74236', overrides: { standby: '74237' } },
+  GB: { defaultSender: 'NorthbankGB', overrides: { standby: 'NBankUK' } },
+  IN: { defaultSender: 'NBANKS', overrides: {} },
 };
 
 const deadlines = { primary: 1500, standby: 900 };
@@ -16,9 +16,10 @@ export function marketFor(number) {
 }
 
 export function routesFor(market) {
+  const profile = senders[market];
   return ['primary', 'standby'].map(provider => ({
     provider,
-    sender: senders[market][provider],
+    sender: profile.overrides[provider] ?? profile.defaultSender,
     timeoutMs: deadlines[provider],
   }));
 }
