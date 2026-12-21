@@ -3,7 +3,7 @@
 const profiles = {
   primary: {
     brand: 'Northbank',
-    overrides: { US: '74236', IN: 'NBANKS' },
+    overrides: { US: '74236', GB: 'NorthbankGB', IN: 'NBANKS' },
   },
   standby: {
     brand: 'NBankUK',
