@@ -1,0 +1,36 @@
+{
+  "source": "local replay",
+  "service": "otp-delivery",
+  "pairs": [
+    {
+      "workload": "retries",
+      "operations_per_run": 12,
+      "control": "logs/retries/control.ndjson",
+      "candidate": "logs/retries/candidate.ndjson"
+    },
+    {
+      "workload": "regional",
+      "operations_per_run": 12,
+      "control": "logs/regional/control.ndjson",
+      "candidate": "logs/regional/candidate.ndjson"
+    },
+    {
+      "workload": "handoff",
+      "operations_per_run": 12,
+      "control": "logs/handoff/control.ndjson",
+      "candidate": "logs/handoff/candidate.ndjson"
+    },
+    {
+      "workload": "reconciliation",
+      "operations_per_run": 12,
+      "control": "logs/reconciliation/control.ndjson",
+      "candidate": "logs/reconciliation/candidate.ndjson"
+    },
+    {
+      "workload": "clients",
+      "operations_per_run": 12,
+      "control": "logs/clients/control.ndjson",
+      "candidate": "logs/clients/candidate.ndjson"
+    }
+  ]
+}
