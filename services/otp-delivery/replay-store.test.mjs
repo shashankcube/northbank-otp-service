@@ -27,6 +27,21 @@ test('short retention preserves distinct millisecond deadlines', () => {
   assert.equal(store.get('b', 518), undefined);
 });
 
+test('a sweep never removes a later deadline in the same minute', () => {
+  const store = new ReplayStore(2, 300_000);
+  store.reserve('due', 'first');
+  store.complete('due', 240_000);
+  const live = store.reserve('live', 'second');
+  store.complete('live', 299_000);
+
+  assert.equal(store.reserve('extra', 'third'), undefined);
+  assert.equal(store.get('due', 540_000), undefined);
+  assert.equal(store.get('live', 540_000), live);
+  assert.equal(store.reserve('extra', 'third')?.fingerprint, 'third');
+  assert.equal(store.get('live', 598_999), live);
+  assert.equal(store.get('live', 599_000), undefined);
+});
+
 test('dropping a key removes its old expiry before the next reservation', () => {
   const store = new ReplayStore(1, 300_000);
   store.reserve('a', 'first');
@@ -36,6 +51,26 @@ test('dropping a key removes its old expiry before the next reservation', () => 
   store.complete('a', 120_000);
   assert.equal(store.get('a', 300_000), next);
   assert.equal(store.get('a', 420_000), undefined);
+});
+
+test('out-of-order deadlines and deleted entries keep the expiry index accurate', () => {
+  const store = new ReplayStore(4, 300_000);
+  const late = store.reserve('late', 'late');
+  store.complete('late', 59_000);
+  store.reserve('middle', 'middle');
+  store.complete('middle', 30_000);
+  store.reserve('early', 'early');
+  store.complete('early', 1_000);
+  store.delete('middle');
+  const replacement = store.reserve('middle', 'replacement');
+  store.complete('middle', 45_000);
+
+  assert.equal(store.get('missing', 301_000), undefined);
+  assert.ok(store.reserve('new', 'new'));
+  assert.equal(store.get('middle', 330_000), replacement);
+  assert.equal(store.get('late', 358_999), late);
+  assert.equal(store.get('middle', 358_999), undefined);
+  assert.equal(store.get('late', 359_000), undefined);
 });
 
 test('a burst releases capacity in batches and an expired tail key can be reused immediately', () => {
