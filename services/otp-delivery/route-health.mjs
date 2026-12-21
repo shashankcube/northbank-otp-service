@@ -18,6 +18,13 @@ export function reserveRoute(key, now) {
   return result => {
     // Late replies from before the trip can't close the new circuit.
     if (routes.get(key) !== state) return;
+    // An exception before a terminal receipt is not evidence of recovery.
+    if (result === undefined) {
+      if (state.retryAt === Infinity) {
+        routes.set(key, { failures: failureLimit, retryAt: now() + cooldownMs });
+      }
+      return;
+    }
     if (result !== 'unavailable') {
       state.failures = 0;
       state.retryAt = null;

@@ -9,11 +9,11 @@ function traffic() {
   return {
     events,
     advance(ms) { time += ms; },
-    send(scenario = 'normal', carrier = 'metro', to = '+12025550123') {
+    send(scenario = 'normal', carrier = 'metro', to = '+12025550123', onEvent = event => events.push(event)) {
       const traceId = randomBytes(16).toString('hex');
       return deliver({
         to, code: '010203', reference: traceId, traceId, carrier,
-      }, { scenario, now: () => time, onEvent: event => events.push(event) });
+      }, { scenario, now: () => time, onEvent });
     },
   };
 }
@@ -79,6 +79,33 @@ test('standby acceptance interrupts the failure streak', async () => {
   await send('unavailable');
   assert.equal((await send('outage')).result, 'accepted');
   await send('unavailable');
+  assert.equal((await send()).result, 'accepted');
+});
+
+test('an interrupted delivery does not erase a failure streak', async () => {
+  const { send, advance } = traffic();
+  const to = '+12025550123';
+  await send('unavailable');
+  await send('unavailable');
+  await assert.rejects(send('unavailable', 'metro', to, () => { throw new Error('log failed'); }), /log failed/);
+  assert.equal((await send('unavailable')).error, 'admission_unavailable');
+  assert.equal((await send()).error, 'circuit_open');
+  advance(30_000);
+  assert.equal((await send()).result, 'accepted');
+});
+
+test('an interrupted recovery probe starts a fresh cooldown', async () => {
+  const { send, advance } = traffic();
+  await trip(send);
+  advance(30_000);
+  await assert.rejects(
+    send('unavailable', 'metro', '+12025550123', () => { throw new Error('log failed'); }),
+    /log failed/,
+  );
+  assert.equal((await send()).error, 'circuit_open');
+  advance(29_999);
+  assert.equal((await send()).error, 'circuit_open');
+  advance(1);
   assert.equal((await send()).result, 'accepted');
 });
 
