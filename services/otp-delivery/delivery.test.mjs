@@ -100,3 +100,23 @@ test('invalid requests fail before any provider is contacted', async () => {
   }
   assert.equal(attempts, 0);
 });
+
+test('standby inherits the time left after the primary refused admission', async () => {
+  const events = [];
+  const receipt = await deliver(request, {
+    scenario: 'outage', budgetMs: 100, onEvent: event => events.push(event),
+  });
+  assert.equal(receipt.result, 'unknown');
+  assert.equal(receipt.duration_ms, 100);
+  assert.deepEqual(events.map(e => e.duration_ms), [35, 65]);
+});
+
+test('an exhausted budget prevents a second submission', async () => {
+  const events = [];
+  const receipt = await deliver(request, {
+    scenario: 'outage', budgetMs: 35, onEvent: event => events.push(event),
+  });
+  assert.equal(receipt.result, 'unavailable');
+  assert.equal(events.length, 1);
+  await assert.rejects(deliver(request, { budgetMs: 0 }), TypeError);
+});

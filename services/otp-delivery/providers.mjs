@@ -33,6 +33,13 @@ function latency({ carrier, reference }, primary) {
 // In-process transport. A 503 here explicitly means the gateway refused
 // admission before enqueuing. A missing response gives no such guarantee.
 export async function submit(route, input, scenario) {
+  const reply = await gatewayResponse(route, input, scenario);
+  return reply.elapsed > route.timeoutMs
+    ? { status: null, elapsed: route.timeoutMs, error: 'provider_timeout' }
+    : reply;
+}
+
+async function gatewayResponse(route, input, scenario) {
   const { path, body } = requestFor(route, input);
   const primary = path === '/v2/messages';
   if (scenario === 'unavailable' || (primary && scenario === 'outage')) {
@@ -53,7 +60,7 @@ export async function submit(route, input, scenario) {
     return { status: 403, elapsed: 70, error: 'destination_blocked' };
   }
   const elapsed = latency(input, primary);
-  if (scenario === 'timeout' || elapsed > route.timeoutMs) {
+  if (scenario === 'timeout') {
     return { status: null, elapsed: route.timeoutMs, error: 'provider_timeout' };
   }
   return { status: primary ? 202 : 200, elapsed };
