@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
+import { deliver } from './delivery.mjs';
 import { createDeliveryServer } from './server.mjs';
 
 const payload = { to: '+12025550123', code: '123456', carrier: 'metro' };
@@ -80,6 +81,40 @@ test('invalid requests do not consume a key or reach a provider', async t => {
   assert.equal(events.length, 0);
   assert.equal((await send('a')).status, 202);
 });
+
+for (const [country, to] of [
+  ['US', '+12025550123'],
+  ['GB', '+447900123456'],
+  ['IN', '+919876543210'],
+]) {
+  test(`rural ${country} deferred standby acceptance is replayed without another attempt`, async t => {
+    let dispatches = 0;
+    const { send, events } = await start(t, {
+      dispatch: (input, { onEvent }) => {
+        dispatches++;
+        return deliver(input, { scenario: 'outage', onEvent });
+      },
+    });
+    const body = { ...payload, to, carrier: 'rural' };
+    const first = await send('rural-replay', body);
+    assert.equal(first.status, 202);
+    assert.equal(first.data.result, 'accepted');
+    assert.equal(first.data.provider, 'standby');
+    assert.match(first.data.trace_id, /^[a-f0-9]{32}$/);
+    assert.equal(dispatches, 1);
+    assert.deepEqual(events.map(({ provider, provider_status, provider_state, result, error, trace_id, country, carrier }) =>
+      ({ provider, provider_status, provider_state, result, error, trace_id, country, carrier })), [
+      { provider: 'primary', provider_status: 503, provider_state: null, result: 'unavailable',
+        error: 'admission_unavailable', trace_id: first.data.trace_id, country, carrier: 'rural' },
+      { provider: 'standby', provider_status: 200, provider_state: 'deferred', result: 'accepted',
+        error: null, trace_id: first.data.trace_id, country, carrier: 'rural' },
+    ]);
+    const firstEvents = structuredClone(events);
+    assert.deepEqual(await send('rural-replay', body), first);
+    assert.equal(dispatches, 1);
+    assert.deepEqual(events, firstEvents);
+  });
+}
 
 test('provider failures are replayed without leaking exceptions or sending twice', async t => {
   let calls = 0;
