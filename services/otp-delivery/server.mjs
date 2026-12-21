@@ -2,6 +2,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { deliver } from './delivery.mjs';
+import { validateMedia } from './media.mjs';
 
 const maxBytes = 4096;
 const status = { accepted: 202, rejected: 422, unknown: 504, unavailable: 503 };
@@ -77,8 +78,8 @@ export function createDeliveryServer({
     if (!key || !/^[!-~]{1,128}$/.test(key)) {
       return reply(res, 400, { error: 'invalid_idempotency_key' });
     }
-    const media = req.headers['content-type']?.split(';')[0].trim().toLowerCase();
-    if (media !== 'application/json') return reply(res, 415, { error: 'json_required' });
+    const mediaError = validateMedia(req.headers['content-type']);
+    if (mediaError) return reply(res, 415, { error: mediaError });
     const input = await readPayload(req);
     if (input.error) return reply(res, input.status, { error: input.error });
 
