@@ -18,7 +18,9 @@ function validate({ code, reference, carrier, traceId }) {
 }
 
 function classify({ status, error }, state) {
-  if ((status === 202 && state === 'queued') || (status === 200 && state === 'accepted')) {
+  // A deferred standby acknowledgement transfers custody, not handset delivery.
+  if ((status === 202 && state === 'queued')
+      || (status === 200 && (state === 'accepted' || state === 'deferred'))) {
     return { result: 'accepted' };
   }
   if (status >= 200 && status < 300) {
