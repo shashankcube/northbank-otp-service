@@ -2,6 +2,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { deliver } from './delivery.mjs';
+import { ReplayStore } from './replay-store.mjs';
 
 const maxBytes = 4096;
 const status = { accepted: 202, rejected: 422, unknown: 504, unavailable: 503 };
@@ -43,7 +44,7 @@ export function createDeliveryServer({
   capacity = 4096,
   ttlMs = 300_000,
 } = {}) {
-  const requests = new Map();
+  const requests = new ReplayStore(capacity, ttlMs);
   // Cache opaque fingerprints only. Codes have too little entropy for a plain hash.
   const secret = randomBytes(32);
   const digest = value => createHmac('sha256', secret).update(value).digest('hex');
@@ -84,22 +85,17 @@ export function createDeliveryServer({
 
     const id = digest(key);
     const fingerprint = digest(JSON.stringify(input.payload));
-    const time = now();
-    for (const [key, entry] of requests) {
-      if (entry.expires <= time) requests.delete(key);
-    }
-    let entry = requests.get(id);
+    let entry = requests.get(id, now());
     if (entry && entry.fingerprint !== fingerprint) {
       return reply(res, 409, { error: 'idempotency_conflict' });
     }
     if (!entry) {
       // Evicting a live key would let a retry send another SMS.
-      if (requests.size >= capacity) return reply(res, 503, { error: 'capacity_exceeded' });
-      entry = { fingerprint, expires: Infinity };
-      requests.set(id, entry);
+      entry = requests.reserve(id, fingerprint);
+      if (!entry) return reply(res, 503, { error: 'capacity_exceeded' });
       entry.pending = submit(input.payload).then(result => {
         if (result.code === 400) requests.delete(id);
-        else entry.expires = now() + ttlMs;
+        else requests.complete(id, now());
         return result;
       });
     }

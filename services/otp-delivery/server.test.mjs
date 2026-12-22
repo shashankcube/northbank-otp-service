@@ -68,6 +68,36 @@ test('concurrent retries share an in-flight request even past the replay window'
   assert.equal(calls, 2);
 });
 
+test('staggered retries keep their receipts until each completion deadline', async t => {
+  let time = 0;
+  let calls = 0;
+  const { send } = await start(t, {
+    now: () => time,
+    dispatch: () => { calls++; return accepted; },
+  });
+  async function at(ms, key, body = payload) {
+    time = ms;
+    return send(key, body);
+  }
+
+  const one = await at(240_000, 'one');
+  const two = await at(265_000, 'two');
+  const three = await at(290_000, 'three');
+  const four = await at(299_000, 'four');
+  assert.deepEqual(await at(305_000, 'four'), four);
+  assert.deepEqual(await at(539_999, 'four'), four);
+  assert.deepEqual(await at(541_000, 'four'), four);
+  assert.equal((await at(541_000, 'four', { ...payload, code: '456789' })).status, 409);
+  assert.deepEqual(await at(542_000, 'three'), three);
+  assert.deepEqual(await at(543_000, 'two'), two);
+  const newOne = await at(544_000, 'one');
+  assert.equal(newOne.status, 202);
+  assert.notEqual(newOne.data.trace_id, one.data.trace_id);
+  const five = await at(601_000, 'five');
+  assert.deepEqual(await at(606_000, 'five'), five);
+  assert.equal(calls, 6);
+});
+
 test('invalid requests do not consume a key or reach a provider', async t => {
   const { send, events } = await start(t);
   assert.equal((await send('')).status, 400);
