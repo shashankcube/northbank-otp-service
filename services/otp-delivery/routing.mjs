@@ -1,9 +1,20 @@
-// Each provider provisions sender identities separately for each market.
-const senders = {
-  US: { primary: '74236', standby: '74237' },
-  GB: { primary: 'NorthbankGB', standby: 'NBankUK' },
-  IN: { primary: 'NBANKS', standby: 'NBTOTP' },
+// Use the brand for alphanumeric originators. Dedicated codes and
+// provider-specific registrations take precedence in their local markets.
+const profiles = {
+  primary: {
+    brand: 'Northbank',
+    overrides: { US: '74236', GB: 'NorthbankGB', IN: 'NBANKS' },
+  },
+  standby: {
+    brand: 'NBankUK',
+    overrides: { US: '74237', IN: 'NBTOTP' },
+  },
 };
+
+function senderFor(provider, market) {
+  const profile = profiles[provider];
+  return profile.overrides[market] ?? profile.brand;
+}
 
 const deadlines = { primary: 1500, standby: 900 };
 
@@ -18,7 +29,7 @@ export function marketFor(number) {
 export function routesFor(market) {
   return ['primary', 'standby'].map(provider => ({
     provider,
-    sender: senders[market][provider],
+    sender: senderFor(provider, market),
     timeoutMs: deadlines[provider],
   }));
 }

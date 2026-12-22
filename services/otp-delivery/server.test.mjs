@@ -41,6 +41,21 @@ test('health and delivery use separate paths and share no sensitive fields', asy
   for (const secret of [code, to, 'private-key-001']) assert.ok(!values.includes(secret));
 });
 
+test('GB deliveries use the registered primary sender for both carriers', async t => {
+  const { send, events } = await start(t);
+  for (const carrier of ['metro', 'rural']) {
+    const response = await send(`gb-${carrier}`, { ...payload, to: '+447700900123', carrier });
+    assert.equal(response.status, 202);
+    assert.equal(response.data.result, 'accepted');
+    assert.equal(response.data.provider, 'primary');
+  }
+  assert.deepEqual(events.map(({ country, carrier, provider, sender_id, provider_status }) =>
+    [country, carrier, provider, sender_id, provider_status]), [
+    ['GB', 'metro', 'primary', 'NorthbankGB', 202],
+    ['GB', 'rural', 'primary', 'NorthbankGB', 202],
+  ]);
+});
+
 test('concurrent retries share an in-flight request even past the replay window', async t => {
   let time = 0;
   let calls = 0;
