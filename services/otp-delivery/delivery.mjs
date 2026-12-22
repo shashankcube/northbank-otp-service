@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { submit } from './providers.mjs';
 import { marketFor, routesFor } from './routing.mjs';
 
+// Keep time for the caller to persist its receipt before its one-second deadline.
+const submissionBudgetMs = 1000 - 200;
 const scenarios = new Set(['normal', 'outage', 'unavailable', 'rejected', 'timeout']);
 
 function validate({ code, reference, carrier, traceId }) {
@@ -25,7 +27,14 @@ function classify({ status, error }) {
 }
 
 /** Attempt times are per gateway. The caller receives cumulative elapsed time. */
-export async function deliver(input, { scenario = 'normal', onEvent = () => {} } = {}) {
+export async function deliver(input, {
+  scenario = 'normal',
+  onEvent = () => {},
+  budgetMs = submissionBudgetMs,
+} = {}) {
+  if (!Number.isSafeInteger(budgetMs) || budgetMs <= 0) {
+    throw new TypeError('Invalid submission budget');
+  }
   validate(input);
   if (!scenarios.has(scenario) || typeof onEvent !== 'function') {
     throw new TypeError('Invalid delivery options');
@@ -34,10 +43,12 @@ export async function deliver(input, { scenario = 'normal', onEvent = () => {} }
   const routes = routesFor(country);
   let totalMs = 0;
   for (const route of routes) {
-    const reply = await submit(route, input, scenario);
+    const remainingMs = budgetMs - totalMs;
+    const attempt = { ...route, timeoutMs: Math.min(route.timeoutMs, remainingMs) };
+    const reply = await submit(attempt, input, scenario);
     const result = classify(reply);
-    const retry = result === 'unavailable' && route.provider === 'primary';
     totalMs += reply.elapsed;
+    const retry = result === 'unavailable' && route.provider === 'primary' && totalMs < budgetMs;
 
     // Only emit approved fields. The wire payload contains the OTP and number.
     const span = createHash('sha256').update(input.traceId + route.provider).digest('hex');
