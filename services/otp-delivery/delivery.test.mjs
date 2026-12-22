@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { deliver } from './delivery.mjs';
+import { providerState } from './providers.mjs';
 
 const request = {
   to: '+447700900123',
@@ -31,6 +32,7 @@ for (const [country, to, sender] of [
     assert.equal(events[0].country, country);
     assert.equal(events[0].sender_id, sender);
     assert.equal(events[0].provider_status, 202);
+    assert.equal(events[0].provider_state, 'queued');
     assert.equal(events[0].duration_ms, receipt.duration_ms);
   });
 }
@@ -51,9 +53,33 @@ test('a refused admission tries standby once and accounts for both attempts', as
   ]);
   assert.equal(receipt.provider, 'standby');
   assert.equal(receipt.result, 'accepted');
+  assert.deepEqual(events.map(e => e.provider_state), [null, 'accepted']);
   assert.equal(receipt.duration_ms, events[0].duration_ms + events[1].duration_ms);
   assert.ok(events.every(e => e.trace_id === request.traceId));
   assert.notEqual(events[0].span_id, events[1].span_id);
+});
+
+test('deferred rural standby acknowledgements transfer custody in every market', async () => {
+  for (const to of ['+12025550123', '+447700900123', '+910000000001']) {
+    const { receipt, events } = await observe({ to, carrier: 'rural' }, 'outage');
+    assert.deepEqual(events.map(e => [e.provider, e.provider_status, e.provider_state, e.result]), [
+      ['primary', 503, null, 'unavailable'],
+      ['standby', 200, 'deferred', 'accepted'],
+    ]);
+    assert.equal(events[1].error, null);
+    assert.equal(receipt.result, 'accepted');
+    assert.equal(receipt.provider, 'standby');
+    assert.equal(receipt.error, undefined);
+    assert.equal(receipt.duration_ms, events[0].duration_ms + events[1].duration_ms);
+  }
+});
+
+test('receipt codes are normalized without exposing provider diagnostics', () => {
+  assert.equal(providerState('primary', { body: { message: { state: ' QUEUED ' } } }), 'queued');
+  assert.equal(providerState('standby', { body: { status: 'Accepted' } }), 'accepted');
+  assert.equal(providerState('standby', { body: { status: request.to } }), null);
+  assert.equal(providerState('standby', { body: { status: { details: request.code } } }), null);
+  assert.equal(providerState('primary', { status: 202 }), null);
 });
 
 test('two unavailable gateways terminate the attempt chain', async () => {
@@ -69,6 +95,7 @@ test('a timeout leaves acceptance unknown and prevents a duplicate submission', 
   assert.equal(receipt.error, 'provider_timeout');
   assert.equal(events.length, 1);
   assert.equal(events[0].provider_status, null);
+  assert.equal(events[0].provider_state, null);
 });
 
 test('a blocked destination is terminal', async () => {

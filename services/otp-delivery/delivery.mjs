@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { submit } from './providers.mjs';
+import { providerState, submit } from './providers.mjs';
 import { marketFor, routesFor } from './routing.mjs';
 
 const scenarios = new Set(['normal', 'outage', 'unavailable', 'rejected', 'timeout']);
@@ -17,11 +17,19 @@ function validate({ code, reference, carrier, traceId }) {
   }
 }
 
-function classify({ status, error }) {
-  if (status === 202 || status === 200) return 'accepted';
-  if (status === 503 && error === 'admission_unavailable') return 'unavailable';
-  if (status >= 400 && status < 500) return 'rejected';
-  return 'unknown';
+function classify({ status, error }, state) {
+  // A deferred standby acknowledgement transfers custody, not handset delivery.
+  if ((status === 202 && state === 'queued')
+      || (status === 200 && (state === 'accepted' || state === 'deferred'))) {
+    return { result: 'accepted' };
+  }
+  if (status >= 200 && status < 300) {
+    // A successful exchange with an ambiguous receipt is unsafe to retry.
+    return { result: 'unknown', error: 'unmapped_receipt' };
+  }
+  if (status === 503 && error === 'admission_unavailable') return { result: 'unavailable', error };
+  if (status >= 400 && status < 500) return { result: 'rejected', error };
+  return { result: 'unknown', error };
 }
 
 /** Attempt times are per gateway. The caller receives cumulative elapsed time. */
@@ -35,7 +43,8 @@ export async function deliver(input, { scenario = 'normal', onEvent = () => {} }
   let totalMs = 0;
   for (const route of routes) {
     const reply = await submit(route, input, scenario);
-    const result = classify(reply);
+    const state = providerState(route.provider, reply);
+    const { result, error } = classify(reply, state);
     const retry = result === 'unavailable' && route.provider === 'primary';
     totalMs += reply.elapsed;
 
@@ -51,13 +60,14 @@ export async function deliver(input, { scenario = 'normal', onEvent = () => {} }
       provider: route.provider,
       sender_id: route.sender,
       provider_status: reply.status,
+      provider_state: state,
       duration_ms: reply.elapsed,
       result,
-      error: reply.error ?? null,
+      error: error ?? null,
     });
     if (!retry) {
       const receipt = { result, provider: route.provider, duration_ms: totalMs };
-      if (reply.error) receipt.error = reply.error;
+      if (error) receipt.error = error;
       return receipt;
     }
   }

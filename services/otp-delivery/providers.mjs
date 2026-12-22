@@ -30,6 +30,17 @@ function latency({ carrier, reference }, primary) {
   return typical + (bucket % 201) - 100;
 }
 
+// Only expose known receipt codes to telemetry. Some gateways also return
+// free-form diagnostics and a copy of the message in the response.
+const receiptStates = new Set(['queued', 'accepted', 'deferred']);
+
+export function providerState(provider, { body }) {
+  const value = provider === 'primary' ? body?.message?.state : body?.status;
+  if (typeof value !== 'string') return null;
+  const state = value.trim().toLowerCase();
+  return receiptStates.has(state) ? state : null;
+}
+
 // In-process transport. A 503 here explicitly means the gateway refused
 // admission before enqueuing. A missing response gives no such guarantee.
 export async function submit(route, input, scenario) {
@@ -56,5 +67,11 @@ export async function submit(route, input, scenario) {
   if (scenario === 'timeout' || elapsed > route.timeoutMs) {
     return { status: null, elapsed: route.timeoutMs, error: 'provider_timeout' };
   }
-  return { status: primary ? 202 : 200, elapsed };
+  if (primary) {
+    return { status: 202, elapsed, body: { message: { state: 'queued' } } };
+  }
+  // Standby takes custody immediately. Rural handoffs wait for the next
+  // carrier polling window and receive a deferred acknowledgement.
+  const status = input.carrier === 'rural' ? 'DEFERRED' : 'ACCEPTED';
+  return { status: 200, elapsed, body: { status } };
 }
