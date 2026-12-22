@@ -100,3 +100,48 @@ test('provider failures are replayed without leaking exceptions or sending twice
   }
   assert.equal(calls, 4);
 });
+
+test('version one of the vendor type shares the JSON idempotency space', async t => {
+  const { send, events } = await start(t);
+  const v1 = 'Application/Vnd.Northbank.otp+json; version="1"; charset=utf-8';
+  const first = await send('mobile-42', payload, v1);
+  assert.equal(first.status, 202);
+  assert.deepEqual(await send('mobile-42', payload, 'application/json; charset=utf-8'), first);
+  assert.equal(events.length, 1);
+});
+
+test('UTF-8 charset labels are case-insensitive for both JSON media types', async t => {
+  const { send, events } = await start(t);
+  const types = [
+    'application/json; charset=UTF-8',
+    'application/json; charset="Utf-8"',
+    'application/vnd.northbank.otp+json; version=1; charset=UTF-8',
+    'application/vnd.northbank.otp+json; version="1"; charset="Utf-8"',
+  ];
+  for (const [index, type] of types.entries()) {
+    const key = `charset-${index}`;
+    const first = await send(key, payload, type);
+    assert.equal(first.status, 202, type);
+    assert.deepEqual(await send(key), first);
+    assert.equal(events.length, index + 1);
+  }
+});
+
+test('unsupported client formats are rejected before reserving a request key', async t => {
+  const { send, events } = await start(t);
+  const attempts = new Map([
+    ['application/vnd.northbank.otp+json; version=2', 'unsupported_media_version'],
+    ['application/json; charset=utf-16', 'unsupported_charset'],
+    ['application/json; charset="UTF-16"', 'unsupported_charset'],
+    ['application/vnd.northbank.otp+json; version=1; charset=UTF-16', 'unsupported_charset'],
+    ['not-a-type', 'invalid_content_type'],
+    ['application/problem+json', 'json_required'],
+  ]);
+  for (const [type, error] of attempts) {
+    const result = await send('upgrade', payload, type);
+    assert.equal(result.status, 415);
+    assert.equal(result.data.error, error);
+  }
+  assert.equal(events.length, 0);
+  assert.equal((await send('upgrade')).status, 202);
+});
