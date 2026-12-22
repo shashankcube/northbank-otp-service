@@ -16,3 +16,14 @@ test('strips formatting characters from the destination', () => {
   const req = buildSmsRequest({ phone: '+1 (415) 555-0123', code: '482913' });
   assert.equal(req.body.destination.number, '+14155550123');
 });
+
+for (const phone of ['447700900123', '00447700900123', '00 44 (7700) 900-123']) {
+  test(`normalizes stored destination ${phone} for v2`, () => {
+    const req = buildSmsRequest({ phone, code: '482913', reference: 'cust-1' });
+    assert.equal(req.path, '/v2/messages');
+    assert.equal(req.destination, '+447700900123');
+    assert.equal(req.body.destination.number, '+447700900123');
+    assert.equal(req.body.message.type, 'otp');
+    assert.equal(req.body.client_reference, 'cust-1');
+  });
+}
