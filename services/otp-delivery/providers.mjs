@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { encodeReference } from './reference.mjs';
 
 // Keep the gateway's registrations independent of the application's routing
 // table. A configuration rollout can precede a sender's registration.
@@ -16,7 +17,7 @@ function requestFor(route, { to, code, reference }) {
         destination: { number: to },
         sender_id: route.sender,
         message: { text },
-        client_reference: reference,
+        client_reference: encodeReference(reference),
       },
     };
   }
@@ -45,6 +46,13 @@ export async function submit(route, input, scenario) {
   const prefix = /^\+(?:1|44|91)(?=\d{10}$)/.exec(number)?.[0];
   if (!prefix || !text || (primary && !body.client_reference)) {
     return { status: 400, elapsed: 45, error: 'invalid_payload' };
+  }
+  // The v2 gateway stores the wire value in a 32-byte reconciliation column.
+  if (primary && Buffer.byteLength(body.client_reference) > 32) {
+    return {
+      status: 400, elapsed: 48, error: 'invalid_client_reference',
+      referenceBytes: Buffer.byteLength(body.client_reference),
+    };
   }
   if (registrations[path][prefix] !== sender) {
     return { status: 422, elapsed: 60, error: 'sender_unregistered' };

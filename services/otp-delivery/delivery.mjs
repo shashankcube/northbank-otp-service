@@ -51,6 +51,7 @@ export async function deliver(input, { scenario = 'normal', onEvent = () => {} }
       provider: route.provider,
       sender_id: route.sender,
       provider_status: reply.status,
+      ...(reply.referenceBytes ? { wire_reference_bytes: reply.referenceBytes } : {}),
       duration_ms: reply.elapsed,
       result,
       error: reply.error ?? null,
